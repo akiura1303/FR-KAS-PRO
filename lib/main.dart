@@ -81,24 +81,25 @@ class _HomePageState extends State<HomePage> {
   int get balance=>income-expense;
   Future<void> add({Tx? tx}) async { await Navigator.push(context,MaterialPageRoute(builder:(_)=>TransactionPage(tx:tx))); await refresh(); }
   Future<void> exportCsv() async {
-    final data=<List<dynamic>>[['ID','Tanggal','Jenis','Kategori','Dompet','Nominal','Catatan'],...rows.map((t)=>[t.id,t.date,t.type,t.category,t.wallet,t.amount,t.note])];
+    final data=<List<dynamic>>[['ID','Tanggal','Jenis','Kategori','Dompet','Nominal','Catatan'],...filteredRows.map((t)=>[t.id,t.date,t.type,t.category,t.wallet,t.amount,t.note])];
     final csv=const ListToCsvConverter().convert(data);
     await shareFile('FR-KAS-Laporan.csv',Uint8List.fromList([0xEF,0xBB,0xBF,...csv.codeUnits]));
   }
   Future<void> exportExcel() async {
     final book=Excel.createExcel(); final sheet=book['Transaksi'];
     sheet.appendRow(['ID','Tanggal','Jenis','Kategori','Dompet','Nominal','Catatan'].map((e)=>TextCellValue(e)).toList());
-    for(final t in rows){sheet.appendRow([IntCellValue(t.id??0),TextCellValue(t.date),TextCellValue(t.type),TextCellValue(t.category),TextCellValue(t.wallet),IntCellValue(t.amount),TextCellValue(t.note)]);}
+    for(final t in filteredRows){sheet.appendRow([IntCellValue(t.id??0),TextCellValue(t.date),TextCellValue(t.type),TextCellValue(t.category),TextCellValue(t.wallet),IntCellValue(t.amount),TextCellValue(t.note)]);}
     final bytes=book.encode(); if(bytes!=null) await shareFile('FR-KAS-Laporan.xlsx',Uint8List.fromList(bytes));
   }
   Future<void> exportPdf() async {
     final doc=pw.Document();
     doc.addPage(pw.MultiPage(build:(_)=>[
       pw.Header(level:0,child:pw.Text('FR KAS PRO - LAPORAN KEUANGAN')),
-      pw.Text('Saldo: ${money.format(balance)}'),
-      pw.Text('Total pemasukan: ${money.format(income)}    Total pengeluaran: ${money.format(expense)}'),
+      pw.Text('Periode: $periodLabel'),
+      pw.Text('Saldo bersih periode: ${money.format(periodBalance)}'),
+      pw.Text('Total pemasukan: ${money.format(periodIncome)}    Total pengeluaran: ${money.format(periodExpense)}'),
       pw.SizedBox(height:16),
-      pw.TableHelper.fromTextArray(headers:['Tanggal','Jenis','Kategori','Dompet','Nominal','Catatan'],data:rows.map((t)=>[t.date,t.type,t.category,t.wallet,money.format(t.amount),t.note]).toList()),
+      pw.TableHelper.fromTextArray(headers:['Tanggal','Jenis','Kategori','Dompet','Nominal','Catatan'],data:filteredRows.map((t)=>[t.date,t.type,t.category,t.wallet,money.format(t.amount),t.note]).toList()),
     ]));
     await shareFile('FR-KAS-Laporan.pdf',Uint8List.fromList(await doc.save()));
   }
