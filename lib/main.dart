@@ -74,7 +74,7 @@ class _HomePageState extends State<HomePage> {
   Future<void> chooseStart() async {final d=await showDatePicker(context:context,initialDate:filterStart??DateTime.now(),firstDate:DateTime(2000),lastDate:DateTime(2100));if(d!=null)setState((){filterStart=d;if(filterEnd!=null&&filterEnd!.isBefore(d))filterEnd=d;});}
   Future<void> chooseEnd() async {final d=await showDatePicker(context:context,initialDate:filterEnd??DateTime.now(),firstDate:DateTime(2000),lastDate:DateTime(2100));if(d!=null)setState((){filterEnd=d;if(filterStart!=null&&filterStart!.isAfter(d))filterStart=d;});}
   String get periodLabel => filterStart==null&&filterEnd==null?'Semua tanggal':'${filterStart==null?'Awal':dates.format(filterStart!)} – ${filterEnd==null?'Sekarang':dates.format(filterEnd!)}';
-  @override void initState(){super.initState(); refresh();}
+  @override void initState(){super.initState(); filterStart=monthStart; filterEnd=monthEnd; refresh();}
   Future<void> refresh() async { final data=await FinanceDb.instance.all(); if(mounted)setState(() { rows=data; loading=false; }); }
   int get income=>rows.where((e)=>e.type=='Pemasukan').fold(0,(a,b)=>a+b.amount);
   int get expense=>rows.where((e)=>e.type=='Pengeluaran').fold(0,(a,b)=>a+b.amount);
