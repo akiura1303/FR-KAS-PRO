@@ -53,16 +53,16 @@ class FinanceDb {
     });
     return _db!;
   }
-  Future<List<Tx>> all() async { final rows = await (await database).query('transactions', orderBy:'date DESC, id DESC'); return rows.map(Tx.fromMap).toList(); }
+  Future<List<Tx>> all() async { final result = await (await database).query('transactions', orderBy:'date DESC, id DESC'); return result.map(Tx.fromMap).toList(); }
   Future<void> save(Tx tx) async { final db=await database; if(tx.id==null){await db.insert('transactions',tx.toMap()..remove('id'));}else{await db.update('transactions',tx.toMap()..remove('id'),where:'id=?',whereArgs:[tx.id]);} }
-  Future<void> delete(int id) async => (await database).delete('transactions',where:'id=?',whereArgs:[id]);
+  Future<void> delete(int id) async { await (await database).delete('transactions',where:'id=?',whereArgs:[id]); }
 }
 
 class HomePage extends StatefulWidget { const HomePage({super.key}); @override State<HomePage> createState()=>_HomePageState(); }
 class _HomePageState extends State<HomePage> {
   int tab=0; List<Tx> rows=[]; bool loading=true;
   @override void initState(){super.initState(); refresh();}
-  Future<void> refresh() async { final data=await FinanceDb.instance.all(); if(mounted)setState(()=>{rows=data,loading=false}); }
+  Future<void> refresh() async { final data=await FinanceDb.instance.all(); if(mounted)setState(() { rows=data; loading=false; }); }
   int get income=>rows.where((e)=>e.type=='Pemasukan').fold(0,(a,b)=>a+b.amount);
   int get expense=>rows.where((e)=>e.type=='Pengeluaran').fold(0,(a,b)=>a+b.amount);
   int get balance=>income-expense;
