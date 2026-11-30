@@ -61,6 +61,19 @@ class FinanceDb {
 class HomePage extends StatefulWidget { const HomePage({super.key}); @override State<HomePage> createState()=>_HomePageState(); }
 class _HomePageState extends State<HomePage> {
   int tab=0; List<Tx> rows=[]; bool loading=true;
+  DateTime? filterStart, filterEnd;
+  DateTime get monthStart => DateTime(DateTime.now().year, DateTime.now().month, 1);
+  DateTime get monthEnd => DateTime(DateTime.now().year, DateTime.now().month + 1, 0);
+  List<Tx> get filteredRows => rows.where((t) { final d=DateTime.parse(t.date); final start=filterStart==null?null:DateTime(filterStart!.year,filterStart!.month,filterStart!.day); final end=filterEnd==null?null:DateTime(filterEnd!.year,filterEnd!.month,filterEnd!.day); return (start==null||!d.isBefore(start))&&(end==null||!d.isAfter(end)); }).toList();
+  int get periodIncome=>filteredRows.where((e)=>e.type=='Pemasukan').fold(0,(a,b)=>a+b.amount);
+  int get periodExpense=>filteredRows.where((e)=>e.type=='Pengeluaran').fold(0,(a,b)=>a+b.amount);
+  int get periodBalance=>periodIncome-periodExpense;
+  void setThisMonth(){setState((){filterStart=monthStart;filterEnd=monthEnd;});}
+  void setLastMonth(){final now=DateTime.now();final first=DateTime(now.year,now.month-1,1);setState((){filterStart=first;filterEnd=DateTime(now.year,now.month,0);});}
+  void setAllDates(){setState((){filterStart=null;filterEnd=null;});}
+  Future<void> chooseStart() async {final d=await showDatePicker(context:context,initialDate:filterStart??DateTime.now(),firstDate:DateTime(2000),lastDate:DateTime(2100));if(d!=null)setState((){filterStart=d;if(filterEnd!=null&&filterEnd!.isBefore(d))filterEnd=d;});}
+  Future<void> chooseEnd() async {final d=await showDatePicker(context:context,initialDate:filterEnd??DateTime.now(),firstDate:DateTime(2000),lastDate:DateTime(2100));if(d!=null)setState((){filterEnd=d;if(filterStart!=null&&filterStart!.isAfter(d))filterStart=d;});}
+  String get periodLabel => filterStart==null&&filterEnd==null?'Semua tanggal':'${filterStart==null?'Awal':dates.format(filterStart!)} – ${filterEnd==null?'Sekarang':dates.format(filterEnd!)}';
   @override void initState(){super.initState(); refresh();}
   Future<void> refresh() async { final data=await FinanceDb.instance.all(); if(mounted)setState(() { rows=data; loading=false; }); }
   int get income=>rows.where((e)=>e.type=='Pemasukan').fold(0,(a,b)=>a+b.amount);
@@ -115,13 +128,43 @@ class _HomePageState extends State<HomePage> {
   Widget menu(String title,IconData icon,Color color,VoidCallback tap)=>InkWell(onTap:tap,borderRadius:BorderRadius.circular(22),child:Container(decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(22),boxShadow:[BoxShadow(color:Colors.black.withOpacity(.06),blurRadius:14,offset:const Offset(0,5))]),padding:const EdgeInsets.all(14),child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[Container(width:62,height:62,decoration:BoxDecoration(color:color,borderRadius:BorderRadius.circular(20)),child:Icon(icon,color:Colors.white,size:32)),const SizedBox(height:10),Text(title,style:const TextStyle(fontWeight:FontWeight.w800,fontSize:16))])));
   Widget sectionTitle(String title,VoidCallback tap)=>Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Text(title,style:const TextStyle(fontSize:18,fontWeight:FontWeight.w900)),TextButton(onPressed:tap,child:const Text('Lihat semua'))]);
   Widget txTile(Tx t)=>Card(child:ListTile(onTap:()=>add(tx:t),leading:CircleAvatar(backgroundColor:t.type=='Pemasukan'?const Color(0xFFE0F5ED):const Color(0xFFFCE8E8),child:Icon(t.type=='Pemasukan'?Icons.south_west:Icons.north_east,color:t.type=='Pemasukan'?teal:Colors.red)),title:Text(t.category,style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text('${dates.format(DateTime.parse(t.date))} • ${t.wallet}${t.note.isEmpty?'':' • '+t.note}',maxLines:1,overflow:TextOverflow.ellipsis),trailing:Text('${t.type=='Pemasukan'?'+':'−'}${money.format(t.amount)}',style:TextStyle(fontWeight:FontWeight.w800,color:t.type=='Pemasukan'?teal:Colors.red))));
-  Widget transactions()=>ListView(padding:const EdgeInsets.all(14),children:[sectionTitle('Semua transaksi',refresh),if(rows.isEmpty)const Padding(padding:EdgeInsets.all(30),child:Text('Belum ada transaksi')) else ...rows.map((t)=>txTile(t))]);
+  Widget periodFilter()=>Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    const Text('Filter periode',style:TextStyle(fontWeight:FontWeight.w900,fontSize:16)),
+    const SizedBox(height:10),
+    Wrap(spacing:8,runSpacing:8,children:[
+      ActionChip(label:const Text('Bulan ini'),onPressed:setThisMonth),
+      ActionChip(label:const Text('Bulan lalu'),onPressed:setLastMonth),
+      ActionChip(label:const Text('Semua'),onPressed:setAllDates),
+    ]),
+    const SizedBox(height:10),
+    Row(children:[
+      Expanded(child:OutlinedButton.icon(onPressed:chooseStart,icon:const Icon(Icons.calendar_today,size:16),label:Text(filterStart==null?'Dari tanggal':DateFormat('dd/MM/yy').format(filterStart!)))),
+      const Padding(padding:EdgeInsets.symmetric(horizontal:6),child:Text('–')),
+      Expanded(child:OutlinedButton.icon(onPressed:chooseEnd,icon:const Icon(Icons.event,size:16),label:Text(filterEnd==null?'Sampai tanggal':DateFormat('dd/MM/yy').format(filterEnd!)))),
+    ]),
+    const SizedBox(height:6),Text(periodLabel,style:const TextStyle(color:Colors.blueGrey,fontSize:12)),
+  ])));
+  Widget periodSummary()=>Row(children:[
+    Expanded(child:reportCard('Uang masuk',periodIncome,teal,Icons.south_west)),
+    const SizedBox(width:8),
+    Expanded(child:reportCard('Uang keluar',periodExpense,Colors.red,Icons.north_east)),
+  ]);
+  Widget transactions()=>ListView(padding:const EdgeInsets.all(14),children:[
+    sectionTitle('Transaksi',refresh),periodFilter(),
+    Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Text('Ringkasan • ${filteredRows.length} transaksi',style:const TextStyle(fontWeight:FontWeight.w800))),
+    periodSummary(),
+    if(filteredRows.isEmpty)const Padding(padding:EdgeInsets.all(30),child:Center(child:Text('Tidak ada transaksi pada periode ini'))) else ...filteredRows.map((t)=>txTile(t))
+  ]);
   Widget reports()=>ListView(padding:const EdgeInsets.all(16),children:[
-    const Text('Ringkasan keuangan',style:TextStyle(fontSize:22,fontWeight:FontWeight.w900)),
-    const SizedBox(height:14),reportCard('Total pemasukan',income,teal,Icons.trending_up),reportCard('Total pengeluaran',expense,Colors.red,Icons.trending_down),reportCard('Saldo bersih',balance,ink,Icons.account_balance_wallet),
-    const SizedBox(height:12),const Text('Ekspor laporan',style:TextStyle(fontSize:18,fontWeight:FontWeight.w900)),
+    const Text('Analitik keuangan',style:TextStyle(fontSize:22,fontWeight:FontWeight.w900)),
+    const SizedBox(height:10),periodFilter(),
+    const SizedBox(height:8),reportCard('Total uang masuk',periodIncome,teal,Icons.trending_up),
+    reportCard('Total uang keluar',periodExpense,Colors.red,Icons.trending_down),
+    reportCard('Saldo bersih periode',periodBalance,ink,Icons.account_balance_wallet),
+    Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Text('${filteredRows.length} transaksi • ${periodLabel}',style:const TextStyle(color:Colors.blueGrey))),
+    const SizedBox(height:8),const Text('Ekspor laporan',style:TextStyle(fontSize:18,fontWeight:FontWeight.w900)),
     const SizedBox(height:8),exportButton('Excel (.xlsx)',Icons.table_chart,exportExcel),exportButton('CSV',Icons.description,exportCsv),exportButton('PDF',Icons.picture_as_pdf,exportPdf),
-    const Padding(padding:EdgeInsets.only(top:12),child:Text('Ringkasan dihitung otomatis dari seluruh transaksi yang tersimpan.',style:TextStyle(color:Colors.blueGrey))),
+    const Padding(padding:EdgeInsets.only(top:12),child:Text('Ringkasan dan daftar transaksi mengikuti filter periode yang dipilih.',style:TextStyle(color:Colors.blueGrey))),
   ]);
   Widget reportCard(String title,int amount,Color color,IconData icon)=>Card(child:ListTile(leading:CircleAvatar(backgroundColor:color.withOpacity(.12),child:Icon(icon,color:color)),title:Text(title),subtitle:Text(money.format(amount),style:TextStyle(fontWeight:FontWeight.w900,fontSize:20,color:color))));
   Widget exportButton(String title,IconData icon,VoidCallback run)=>Card(child:ListTile(leading:Icon(icon,color:teal),title:Text('Export $title'),trailing:const Icon(Icons.share),onTap:run));
